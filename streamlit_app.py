@@ -60,7 +60,18 @@ def download_video_to_temp(video: YouTube) -> Optional[str]:
         url = stream.url
 
         response = requests.get(url, stream=True)
+        
+        # Check for HTTP errors (e.g., 403 Forbidden)
+        if response.status_code != 200:
+            st.error(f"Failed to download '{video.title}'. HTTP Status: {response.status_code}")
+            return None
+
         total_size = int(response.headers.get("content-length", 0))
+        
+        # Check if content length is suspiciously small (e.g., < 1KB)
+        if total_size > 0 and total_size < 1024:
+             st.error(f"Download failed for '{video.title}'. File too small ({total_size} bytes), likely blocked.")
+             return None
 
         downloaded = 0
         progress_text = f"Downloading: {video.title}"
@@ -75,6 +86,12 @@ def download_video_to_temp(video: YouTube) -> Optional[str]:
                         my_bar.progress(min(downloaded / total_size, 1.0), text=progress_text)
         
         my_bar.empty() # Clear progress bar on completion
+        
+        # Final check on file size
+        if os.path.getsize(filepath) < 1024:
+             st.error(f"Download failed for '{video.title}'. Saved file is empty or too small.")
+             return None
+             
         return filepath
     except Exception as e:
         st.error(f"Error downloading '{video.title}': {str(e)}")
@@ -119,6 +136,8 @@ def main():
     # 1. Input Section
     # ------------------------------
     
+    st.info("💡 **Note:** If the 'Paste URL' button doesn't work, please use `Ctrl+V` (or `Cmd+V`) to paste the URL manually.")
+
     # Clipboard Paste Button
     clipboard_url = clipboard_component.paste_component(
         "📋 Paste URL",
@@ -211,6 +230,8 @@ def main():
         
         # Only show "Prepare Download" if we haven't processed yet
         if not st.session_state["downloaded_files"]:
+            st.warning("⚠️ **Cloud Deployment Note:** YouTube often blocks downloads from cloud servers (like Streamlit Community Cloud). If the download fails or produces an empty file, please run this app locally.")
+            
             if st.button("⚙️ Prepare Download"):
                 with st.spinner("Downloading media to server..."):
                     files_ready = []
@@ -246,7 +267,7 @@ def main():
                         st.toast("Download preparation complete!", icon="✅")
                         st.rerun() # Rerun to show download buttons
                     else:
-                        st.error("Failed to prepare any files.")
+                        st.error("Failed to prepare any files. This is likely due to YouTube blocking the server's IP.")
 
     # ------------------------------
     # 4. Download Section
